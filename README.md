@@ -53,8 +53,6 @@ void setup() {
 void loop() {
   // 渲染EOGS界面
   eogs.render();
-  
-  delay(100);
 }
 ```
 
