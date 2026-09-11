@@ -31,7 +31,7 @@ EOGSMenu::EOGSMenu(float _x, float _y, float _w, float _h, bool _isRelative)
       scrollStartOffset(0),
       scrollTargetOffset(0),
       scrollAnimation(250, EOGSBuiltInEasing::OutSine()),
-      subItemMenuNavigationAnimation(500,EOGSBuiltInEasing::InOutSine()),
+      subItemMenuNavigationAnimation(400,EOGSBuiltInEasing::InOutSine()),
       currentMenuItem(this), prevMenuItem(this),
       scrollBarVertical(_w-8,0,8,_h,false,true){}
 
@@ -355,7 +355,6 @@ EOGSMenu* EOGSMenu::subItemNavigateInto(EOGSMenuItem* item) {
     //scrollAnimation.start();
     //导航后加入子菜单切换动画
     subItemMenuNavigationAnimation.start();
-
     selectionStartX = selectionX;
     selectionStartY = selectionY;
     selectionStartW = selectionW;

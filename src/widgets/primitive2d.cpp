@@ -1,18 +1,18 @@
-#include "primitive.h"
+#include "primitive2d.h"
 
 // Flag 1
 #define filled generalFlag1
 // Flag 2~3
 #define drawColor generalColor2
 
-EOGSPrimitive::EOGSPrimitive(float _x, float _y, float _w, float _h, bool _isRelative, EOGSPrimitiveType _type)
-    : EOGSWidget<EOGSPrimitive>(_x, _y, _w, _h, _isRelative), primitiveType(_type) {
+EOGSPrimitive2D::EOGSPrimitive2D(float _x, float _y, float _w, float _h, bool _isRelative, EOGSPrimitive2DType _type)
+    : EOGSWidget<EOGSPrimitive2D>(_x, _y, _w, _h, _isRelative), primitiveType(_type) {
     setFilled(true);
     setColor(DrawColor::WHITE);
 }
 
 // 更新控件尺寸和位置
-bool EOGSPrimitive::updateRenderPos(EOGS* eogs, int16_t parentRX, int16_t parentRY, int16_t parentW, int16_t parentH) {
+bool EOGSPrimitive2D::updateRenderPos(EOGS* eogs, int16_t parentRX, int16_t parentRY, int16_t parentW, int16_t parentH) {
     if (renderPosUpdated) return false;
     renderPosUpdated = true;
 
@@ -23,7 +23,7 @@ bool EOGSPrimitive::updateRenderPos(EOGS* eogs, int16_t parentRX, int16_t parent
     return true;
 }
 
-void EOGSPrimitive::render(EOGS* eogs, int16_t parentRX, int16_t parentRY, int16_t parentW, int16_t parentH) {
+void EOGSPrimitive2D::render(EOGS* eogs, int16_t parentRX, int16_t parentRY, int16_t parentW, int16_t parentH) {
     if (!visible || eogs == nullptr) return;
     updateDimension(parentW, parentH);
     updateRenderPos(eogs, parentRX, parentRY, parentW, parentH);
@@ -36,33 +36,33 @@ void EOGSPrimitive::render(EOGS* eogs, int16_t parentRX, int16_t parentRY, int16
 }
 
 // 根据图元类型绘制
-void EOGSPrimitive::drawPrimitive(EOGS* eogs) {
+void EOGSPrimitive2D::drawPrimitive(EOGS* eogs) {
     if (points.size() < 1) return;
     
     switch (primitiveType) {
-        case EOGSPrimitiveType::POINT_LIST:
+        case EOGSPrimitive2DType::POINT_LIST:
             drawPointList(eogs);
             break;
-        case EOGSPrimitiveType::LINE_LIST:
+        case EOGSPrimitive2DType::LINE_LIST:
             drawLineList(eogs);
             break;
-        case EOGSPrimitiveType::LINE_STRIP:
+        case EOGSPrimitive2DType::LINE_STRIP:
             drawLineStrip(eogs);
             break;
-        case EOGSPrimitiveType::TRIANGLE_LIST:
+        case EOGSPrimitive2DType::TRIANGLE_LIST:
             drawTriangleList(eogs);
             break;
-        case EOGSPrimitiveType::TRIANGLE_STRIP:
+        case EOGSPrimitive2DType::TRIANGLE_STRIP:
             drawTriangleStrip(eogs);
             break;
-        case EOGSPrimitiveType::TRIANGLE_FAN:
+        case EOGSPrimitive2DType::TRIANGLE_FAN:
             drawTriangleFan(eogs);
             break;
     }
 }
 
 // 将相对坐标转换为绝对坐标
-int16_t EOGSPrimitive::getXCoord(float x, bool relative) {
+int16_t EOGSPrimitive2D::getXCoord(float x, bool relative) {
     if (relative) {
         return renderX + static_cast<int16_t>(x * w);
     } else {
@@ -70,7 +70,7 @@ int16_t EOGSPrimitive::getXCoord(float x, bool relative) {
     }
 }
 
-int16_t EOGSPrimitive::getYCoord(float y, bool relative) {
+int16_t EOGSPrimitive2D::getYCoord(float y, bool relative) {
     if (relative) {
         return renderY + static_cast<int16_t>(y * h);
     } else {
@@ -79,7 +79,7 @@ int16_t EOGSPrimitive::getYCoord(float y, bool relative) {
 }
 
 // 绘制点列表
-void EOGSPrimitive::drawPointList(EOGS* eogs) {
+void EOGSPrimitive2D::drawPointList(EOGS* eogs) {
     for (const auto& point : points) {
         int16_t px = getXCoord(point.x, point.relative);
         int16_t py = getYCoord(point.y, point.relative);
@@ -88,7 +88,7 @@ void EOGSPrimitive::drawPointList(EOGS* eogs) {
 }
 
 // 绘制线段列表
-void EOGSPrimitive::drawLineList(EOGS* eogs) {
+void EOGSPrimitive2D::drawLineList(EOGS* eogs) {
     for (size_t i = 0; i + 1 < points.size(); i += 2) {
         const auto& p1 = points[i];
         const auto& p2 = points[i + 1];
@@ -103,7 +103,7 @@ void EOGSPrimitive::drawLineList(EOGS* eogs) {
 }
 
 // 绘制连续线段
-void EOGSPrimitive::drawLineStrip(EOGS* eogs) {
+void EOGSPrimitive2D::drawLineStrip(EOGS* eogs) {
     if (points.size() < 2) return;
     
     for (size_t i = 0; i + 1 < points.size(); i++) {
@@ -120,7 +120,7 @@ void EOGSPrimitive::drawLineStrip(EOGS* eogs) {
 }
 
 // 绘制三角形列表
-void EOGSPrimitive::drawTriangleList(EOGS* eogs) {
+void EOGSPrimitive2D::drawTriangleList(EOGS* eogs) {
     for (size_t i = 0; i + 2 < points.size(); i += 3) {
         const auto& p1 = points[i];
         const auto& p2 = points[i + 1];
@@ -145,7 +145,7 @@ void EOGSPrimitive::drawTriangleList(EOGS* eogs) {
 }
 
 // 绘制三角形带
-void EOGSPrimitive::drawTriangleStrip(EOGS* eogs) {
+void EOGSPrimitive2D::drawTriangleStrip(EOGS* eogs) {
     if (points.size() < 3) return;
     
     for (size_t i = 0; i + 2 < points.size(); i++) {
@@ -179,7 +179,7 @@ void EOGSPrimitive::drawTriangleStrip(EOGS* eogs) {
 }
 
 // 绘制三角形扇
-void EOGSPrimitive::drawTriangleFan(EOGS* eogs) {
+void EOGSPrimitive2D::drawTriangleFan(EOGS* eogs) {
     if (points.size() < 3) return;
     
     // 第一个点作为中心点
@@ -209,50 +209,50 @@ void EOGSPrimitive::drawTriangleFan(EOGS* eogs) {
 }
 
 // 颜色设置
-DrawColor EOGSPrimitive::getColor() const { return drawColor; }
-EOGSPrimitive* EOGSPrimitive::setColor(DrawColor _drawColor) {
+DrawColor EOGSPrimitive2D::getColor() const { return drawColor; }
+EOGSPrimitive2D* EOGSPrimitive2D::setColor(DrawColor _drawColor) {
     drawColor = _drawColor;
     return this;
 }
 
 // 填充设置 仅对triangle有效
-bool EOGSPrimitive::isFilled() const { return filled; }
-EOGSPrimitive* EOGSPrimitive::setFilled(bool _filled) {
+bool EOGSPrimitive2D::isFilled() const { return filled; }
+EOGSPrimitive2D* EOGSPrimitive2D::setFilled(bool _filled) {
     filled = _filled;
     return this;
 }
 
 // 图元类型设置
-EOGSPrimitiveType EOGSPrimitive::getPrimitiveType() const { return primitiveType; }
-EOGSPrimitive* EOGSPrimitive::setPrimitiveType(EOGSPrimitiveType _type) {
+EOGSPrimitive2DType EOGSPrimitive2D::getPrimitiveType() const { return primitiveType; }
+EOGSPrimitive2D* EOGSPrimitive2D::setPrimitiveType(EOGSPrimitive2DType _type) {
     primitiveType = _type;
     return this;
 }
 
 // 点集操作
-EOGSPrimitive* EOGSPrimitive::clearPoints() {
+EOGSPrimitive2D* EOGSPrimitive2D::clearPoints() {
     points.clear();
     return this;
 }
 
-EOGSPrimitive* EOGSPrimitive::addPoint(float x, float y, bool relative) {
+EOGSPrimitive2D* EOGSPrimitive2D::addPoint(float x, float y, bool relative) {
     points.emplace_back(x, y, relative);
     return this;
 }
 
-EOGSPrimitive* EOGSPrimitive::addPoint(const EOGSPrimitivePoint& point) {
+EOGSPrimitive2D* EOGSPrimitive2D::addPoint(const EOGSVertex2D& point) {
     points.push_back(point);
     return this;
 }
 
-EOGSPrimitive* EOGSPrimitive::removePoint(size_t index) {
+EOGSPrimitive2D* EOGSPrimitive2D::removePoint(size_t index) {
     if (index < points.size()) {
         points.erase(points.begin() + index);
     }
     return this;
 }
 
-EOGSPrimitive* EOGSPrimitive::setPointPosition(uint16_t index, float x, float y, bool relative) {
+EOGSPrimitive2D* EOGSPrimitive2D::setPointPosition(uint16_t index, float x, float y, bool relative) {
     if(index >= points.size()) return this;
     points[index].x = x;
     points[index].y = y;
@@ -260,11 +260,11 @@ EOGSPrimitive* EOGSPrimitive::setPointPosition(uint16_t index, float x, float y,
     return this;
 }
 
-size_t EOGSPrimitive::getPointCount() const {
+size_t EOGSPrimitive2D::getPointCount() const {
     return points.size();
 }
 
-EOGSPrimitivePoint* EOGSPrimitive::getPoint(size_t index) {
+EOGSVertex2D* EOGSPrimitive2D::getPoint(size_t index) {
     if (index < points.size()) {
         return &points[index];
     }

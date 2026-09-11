@@ -14,7 +14,7 @@
 #define drawColor generalColor2
 
 // 图元类型枚举
-enum class EOGSPrimitiveType {
+enum class EOGSPrimitive2DType {
     POINT_LIST,      // 点列表
     LINE_LIST,       // 线段列表
     LINE_STRIP,      // 连续线段
@@ -24,25 +24,25 @@ enum class EOGSPrimitiveType {
 };
 
 // 点结构体，用于表示图元上的点
-struct EOGSPrimitivePoint {
+struct EOGSVertex2D {
     float x;          // x坐标
     float y;          // y坐标
     bool relative;    // 是否为相对坐标（相对于primitive的w和h）
     
-    EOGSPrimitivePoint(float _x, float _y, bool _relative = true) 
+    EOGSVertex2D(float _x, float _y, bool _relative = true) 
         : x(_x), y(_y), relative(_relative) {}
 };
 
-class EOGSPrimitive : public EOGSWidget<EOGSPrimitive> {
+class EOGSPrimitive2D : public EOGSWidget<EOGSPrimitive2D> {
 protected:
-    std::vector<EOGSPrimitivePoint> points;  // 点集
-    EOGSPrimitiveType primitiveType;         // 图元类型
+    std::vector<EOGSVertex2D> points;  // 点集
+    EOGSPrimitive2DType primitiveType;         // 图元类型
 
 public:
     // 构造函数
-    EOGSPrimitive(float _x, float _y, float _w, float _h, bool _isRelative = false, EOGSPrimitiveType _type = EOGSPrimitiveType::LINE_LIST);
+    EOGSPrimitive2D(float _x, float _y, float _w, float _h, bool _isRelative = false, EOGSPrimitive2DType _type = EOGSPrimitive2DType::LINE_LIST);
 
-    ~EOGSPrimitive() = default;
+    ~EOGSPrimitive2D() = default;
     
     // 更新控件尺寸和位置
     bool updateRenderPos(EOGS* eogs, int16_t parentRX, int16_t parentRY, int16_t parentW, int16_t parentH) override;
@@ -79,30 +79,30 @@ private:
 public:
     // 颜色设置
     DrawColor getColor() const;
-    EOGSPrimitive* setColor(DrawColor _drawColor);
+    EOGSPrimitive2D* setColor(DrawColor _drawColor);
     
     // 填充设置 仅对triangle有效
     bool isFilled() const;
-    EOGSPrimitive* setFilled(bool _filled);
+    EOGSPrimitive2D* setFilled(bool _filled);
     
     // 图元类型设置
-    EOGSPrimitiveType getPrimitiveType() const;
-    EOGSPrimitive* setPrimitiveType(EOGSPrimitiveType _type);
+    EOGSPrimitive2DType getPrimitiveType() const;
+    EOGSPrimitive2D* setPrimitiveType(EOGSPrimitive2DType _type);
     
     // 点集操作
-    EOGSPrimitive* clearPoints();
+    EOGSPrimitive2D* clearPoints();
     
-    EOGSPrimitive* addPoint(float x, float y, bool relative);
+    EOGSPrimitive2D* addPoint(float x, float y, bool relative);
     
-    EOGSPrimitive* addPoint(const EOGSPrimitivePoint& point);
+    EOGSPrimitive2D* addPoint(const EOGSVertex2D& point);
     
-    EOGSPrimitive* removePoint(size_t index);
+    EOGSPrimitive2D* removePoint(size_t index);
 
-    EOGSPrimitive* setPointPosition(uint16_t index, float x, float y, bool relative);
+    EOGSPrimitive2D* setPointPosition(uint16_t index, float x, float y, bool relative);
     
     size_t getPointCount() const;
     
-    EOGSPrimitivePoint* getPoint(size_t index);
+    EOGSVertex2D* getPoint(size_t index);
 };
 
 #undef filled
