@@ -2,6 +2,33 @@
 // Created by thisdp 2025/8/20.
 // Embedded OLED Graphical System (EOGS) - A lightweight OLED GUI library for embedded systems
 //
+/* =====================================================================
+ * EOGS 结构与一帧的流程
+ * =====================================================================
+ *
+ *   EOGS
+ *    └─ EOGSScreen（根容器，占满屏幕）
+ *         ├─ EOGSLabel / EOGSRectangle / EOGSChart ...
+ *         └─ EOGSRow / EOGSColumn / EOGSRectangleContainer（子容器）
+ *
+ * 每帧调用一次 render()：
+ *   1) preRender(EOGS*)       —— 可选钩子，在清屏之前调用（准备数据/切页）
+ *   2) updateAnimations()     —— 推进所有动画
+ *   3) canvasClear()          —— 清空帧缓冲
+ *   4) screen.render(...)     —— 递归绘制整棵控件树
+ *   5) postRender(EOGS*)      —— 可选钩子，在送屏之前调用
+ *                                （焦点框、状态叠加层画在这里）
+ *   6) canvasUpdate()         —— 把帧缓冲送到屏幕（I2C 全屏传输）
+ *
+ * 帧率：构造时的 targetFPS 只控制 render() 的调用频率（0 = 不限）；
+ *      每次真正渲染都是“全屏重绘 + 全屏传输”，没有脏矩形。
+ *
+ * 坐标：控件默认相对父控件左上角；把 isRelative 置 true 后，
+ *      x/y/w/h 变成 0.0~1.0 的比例（详见 widgets/widget.h 顶部说明）。
+ *
+ * 内存：控件对象通过 create<T>() 用 new 创建，挂到控件树上；
+ *      容器析构时统一 delete 子控件。128×64 上建议整页控件 ≤ 40 个。
+ * ===================================================================== */
 #pragma once
 
 // 包含核心组件
@@ -13,6 +40,7 @@
 #include "input/input.h"
 
 using EventPreRender = void(*)(EOGS*);
+using EventPostRender = void(*)(EOGS*);
 class EOGSAnimBase;
 // EOGS主类
 class EOGS {
@@ -27,7 +55,8 @@ private:
     uint32_t lastFpsUpdate;  // 上次FPS更新时间 (1s)
     uint32_t targetFrameTime; // 目标帧时间（微秒）
 public:
-    EventPreRender preRender = 0;
+    EventPreRender preRender = 0;    ///< 清屏前回调（0 = 不用）
+    EventPostRender postRender = 0;  ///< 送屏前回调（焦点框/叠加层用，0 = 不用；同一时刻只有一个）
     EOGS(EOGS_HAL& _hal, int16_t scrWidth, int16_t scrHeight, uint32_t targetFPS = 0);
     ~EOGS();
     EOGSScreen* getScreen() { return &screen; }

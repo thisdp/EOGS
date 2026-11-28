@@ -31,6 +31,7 @@ void EOGS::render() {
         updateAnimations();
         hal->canvasClear();
         screen.render(this,0,0,screen.getAbsW(),screen.getAbsH());
+        if(postRender) postRender(this);   // 焦点框等叠加层：所有控件画完之后、送屏之前
         hal->canvasUpdate();
         frameCount++;
         lastFrameTime = currentTime;

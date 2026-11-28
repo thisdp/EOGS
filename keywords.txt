@@ -136,3 +136,36 @@ RIGHT	LITERAL1
 TOP	LITERAL1
 MIDDLE	LITERAL1
 BOTTOM	LITERAL1
+#######################################
+# Chart / Layout / Focus
+#######################################
+
+EOGSChart	KEYWORD1
+EOGSRow	KEYWORD1
+EOGSColumn	KEYWORD1
+EOGSLayoutBase	KEYWORD1
+EOGSLayoutAlign	KEYWORD1
+EOGSFocusManager	KEYWORD1
+
+addSeries	KEYWORD2
+push	KEYWORD2
+setAutoScale	KEYWORD2
+setYRange	KEYWORD2
+setGrid	KEYWORD2
+setBorder	KEYWORD2
+setShowScale	KEYWORD2
+setPadding	KEYWORD2
+setGap	KEYWORD2
+setCrossAlign	KEYWORD2
+bindKeys	KEYWORD2
+onActivate	KEYWORD2
+setRing	KEYWORD2
+drawRing	KEYWORD2
+activate	KEYWORD2
+Start	LITERAL1
+End	LITERAL1
+Stretch	LITERAL1
+setValue	KEYWORD2
+getValue	KEYWORD2
+setSelectionFill	KEYWORD2
+setSelectionRadius	KEYWORD2

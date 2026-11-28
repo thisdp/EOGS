@@ -47,6 +47,13 @@ bool EOGSMenuItem::isContainer() const { return true; }
 
 std::vector<EOGSWidgetBase*>* EOGSMenuItem::getChildren() { return &children; }
 
+EOGSMenuItem* EOGSMenuItem::setSelectionFullRow(bool fullRow) {
+    if (selectionFullRow == fullRow) return this;
+    selectionFullRow = fullRow;
+    requestSelectAreaUpdate();
+    return this;
+}
+
 EOGSMenuItem* EOGSMenuItem::setSelected(bool selected) { return this; }
 bool EOGSMenuItem::getSelected() const { return false; }
 int16_t EOGSMenuItem::getSelectedX() const { return 0; }
@@ -253,6 +260,7 @@ EOGSMenuSubItem::EOGSMenuSubItem(float _x, float _y, float _w, float _h, bool _i
       parentMenuItem(nullptr),
       text(_text),
       textX(0), textY(0), textW(0), textH(0),
+      valueX(0), valueW(0),
       image(nullptr), imageX(0), imageY(0),
       imageW(0), imageH(0), selectedX(0), selectedW(0),
       paddingLeftOrTopText(2), paddingRightOrBottomText(2),
@@ -290,6 +298,7 @@ bool EOGSMenuSubItem::updateText(EOGS* eogs) {
     textUpdated = true;  // 标记文本已更新
     eogs->setFont(font == nullptr ? eogs->getDefaultFont() : font);
     textW = isUTF8 ? eogs->getUTF8FontWidth(text) : eogs->getFontWidth(text);
+    valueW = value.empty() ? 0 : (isUTF8 ? eogs->getUTF8FontWidth(value) : eogs->getFontWidth(value));
     textH = eogs->getFontHeight();
     requestTextAlignUpdate();
     return true;
@@ -309,7 +318,9 @@ bool EOGSMenuSubItem::updateTextAlign() {
         case (uint8_t)HAlign::LEFT:
         default:                textX = static_cast<int16_t>(renderX + paddingLeftOrTopText);                        break;
     }
-    textY = static_cast<int16_t>(renderY + (h - textH) / 2);
+    // 字框包含 descent，中文字形在字框里偏上；+1 让文字在行内视觉居中
+    textY = static_cast<int16_t>(renderY + (h - textH) / 2 + 1);
+    valueX = static_cast<int16_t>(renderX + w - valueW - paddingRightOrBottomText);
     requestSelectAreaUpdate();
     return true;
 }
@@ -341,27 +352,37 @@ void EOGSMenuSubItem::requestSelectAreaUpdate(bool instant) {
 bool EOGSMenuSubItem::updateSelectArea()  {
     if(selectAreaUpdated) return false;
     selectAreaUpdated = true;
-    bool hasImage = image != nullptr;
-    bool hasText = !text.empty();
-    if (hasText && hasImage){   //存在字符，则需要考虑字符位置
-        int16_t a=imageX, b=imageX+imageW, c=textX, d=textX+textW;
-        int16_t max1 = a > b ? a : b;
-        int16_t min1 = a < b ? a : b;
-        int16_t max2 = c > d ? c : d;
-        int16_t min2 = c < d ? c : d;
-        int16_t selectedEndX = max1 > max2 ? max1 : max2;
-        int16_t selectedStartX = min1 < min2 ? min1 : min2;
-        selectedX = selectedStartX;
-        selectedW = selectedEndX - selectedStartX;
-    }else if(hasImage){
-        selectedX = imageX;
-        selectedW = imageW;
-    }else if(hasText){
-        selectedX = textX;
-        selectedW = textW;
+
+    if (selectionFullRow) {          // 整行选中（设置/列表类菜单）
+        selectedX = renderX;
+        selectedW = static_cast<int16_t>(w);
+        return true;
+    }
+
+    /* 内容包围盒：文字、图片、以及任意子控件（图标/徽标/自定义图元都行） */
+    int16_t x0 = 0x7FFF, x1 = -0x7FFF;
+    auto addRect = [&](int16_t x, int16_t width) {
+        if (width <= 0) return;
+        if (x < x0) x0 = x;
+        if (x + width > x1) x1 = static_cast<int16_t>(x + width);
+    };
+    if (!text.empty()) addRect(textX, static_cast<int16_t>(textW));
+    if (image != nullptr) addRect(imageX, imageW);
+    for (EOGSWidgetBase* child : children) {
+        if (child == nullptr || !child->isVisible()) continue;
+        addRect(static_cast<int16_t>(renderX + child->getX()), child->getAbsW());
+    }
+
+    if (x1 > x0) {
+        selectedX = x0;
+        selectedW = static_cast<int16_t>(x1 - x0);
+    } else {                          // 没有内容：退回整行，避免选中区宽度为 0
+        selectedX = renderX;
+        selectedW = static_cast<int16_t>(w);
     }
     return true;
 }
+
 
 bool EOGSMenuSubItem::updateRenderPos(EOGS* eogs, int16_t parentRX, int16_t parentRY, int16_t parentW, int16_t parentH) {
     if (renderPosUpdated) return false;
@@ -408,6 +429,14 @@ void EOGSMenuSubItem::render(EOGS* eogs, int16_t parentRX, int16_t parentRY, int
         if(clip) eogs->setMaxClipWindow();
         
     }
+    // 渲染数值（右对齐第二列）
+    if (!value.empty()) {
+        eogs->setFont(font == nullptr ? eogs->getDefaultFont() : font);
+        eogs->setDrawColor(isSelected ? selectedTextColor : textColor);
+        eogs->setFontMode(isFontTransparent);
+        if (isUTF8) eogs->drawUTF8Text(valueX, textY, value);
+        else eogs->drawText(valueX, textY, value);
+    }
     if (image != nullptr) {
         eogs->setDrawColor(isSelected? selectedImageColor : imageColor);
         eogs->drawBMP(imageX, imageY, imageW, imageH, image);
@@ -450,6 +479,14 @@ EOGSMenuSubItem* EOGSMenuSubItem::setFontTransparent(bool _isFontTransparent) {
 }
 //文本
 const std::string& EOGSMenuSubItem::getText() const { return text; }
+EOGSMenuSubItem* EOGSMenuSubItem::setValue(const std::string& _value) {
+    value = _value;
+    requestTextUpdate();
+    return this;
+}
+
+const std::string& EOGSMenuSubItem::getValue() const { return value; }
+
 EOGSMenuSubItem* EOGSMenuSubItem::setText(const std::string& _text) {
     text = _text;
     requestTextUpdate();

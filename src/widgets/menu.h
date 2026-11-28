@@ -28,6 +28,7 @@ protected:
     DrawColor selectedBackgroundColor : 2;    // 选中背景颜色
     uint8_t navigateLoop : 1;                 // 选择框是否允许循环导航
     uint8_t selectionFill : 1;                // 选择框是否填充
+    bool fullRowSelection = false;            // 选中区是否铺满整行
     uint8_t scrollBarReference : 1;           // (scrollBarReference=0, Refer to viewOffset, scrollBarReference=1, Refer to selectIndex)
     uint8_t scrollBarThumbAutoAdjust : 1;     // 滚动条是否自动调整滑块
     uint8_t scrollBarThumbSizeRatioUpdated : 1;   // 滚动条滑块是否已更新
@@ -99,6 +100,14 @@ public:
 // 选中项背景颜色
     DrawColor getSelectedBackgroundColor() const;
     EOGSMenu* setSelectedBackgroundColor(DrawColor color);
+// 选中区模式：true=铺满整行（设置/列表类），false=按内容包围盒
+    EOGSMenu* setSelectionFullRow(bool fullRow);
+    bool getSelectionFullRow() const { return fullRowSelection; }
+// 选中条外观
+    bool getSelectionFill() const;
+    EOGSMenu* setSelectionFill(bool fill);
+    int16_t getSelectionRadius() const;
+    EOGSMenu* setSelectionRadius(int16_t radius);
 // 导航
     EOGSMenu* setNavigateLoop(bool loop);
     bool getNavigateLoop() const;

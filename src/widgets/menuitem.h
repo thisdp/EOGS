@@ -55,6 +55,7 @@ protected:
     int16_t bottomViewIndex;    // 底部可见项索引（用于滚动）
     int16_t viewOffset;       // 滚动偏移量
     int16_t paddingLeftOrTop, paddingRightOrBottom;    // 左右/上下边距
+    bool selectionFullRow = false;  // true=选中区铺满整行；false=按内容包围盒（文字/图片/子控件）
     //颜色 (内存对齐)
     DrawColor textColor;
     DrawColor selectedTextColor;
@@ -78,6 +79,10 @@ public:
     virtual int16_t getSelectedW() const;
     virtual bool getEnterable() const;
     virtual bool getSelectable() const;
+
+    /// 选中区模式：true=铺满整行，false=按内容包围盒（默认）
+    virtual EOGSMenuItem* setSelectionFullRow(bool fullRow);
+    bool getSelectionFullRow() const { return selectionFullRow; }
 
     virtual int16_t getMenuHeight();
 
@@ -149,9 +154,11 @@ public:
 class EOGSMenuSubItem : public EOGSMenuItem {
 protected:
     EOGSMenuItem* parentMenuItem;         // 父菜单项（菜单系统中的parentItem）
-    std::string text;                     // 文本内容（轻量级实现）
+    std::string text;                     // 文本内容（左对齐）
+    std::string value;                    // 数值内容（右对齐第二列）
     int16_t textX, textY;                 // 文本渲染坐标
     int16_t textW, textH;                 // 文本宽度高
+    int16_t valueX, valueW;               // 数值渲染坐标与宽度（垂直基线同 textY）
     const unsigned char* image;           // 图像数据
     int16_t imageX, imageY;               // 图像渲染坐标
     int16_t imageW, imageH;               // 图像宽高
@@ -205,6 +212,9 @@ public:
 //文本
     const std::string& getText() const;
     EOGSMenuSubItem* setText(const std::string& _text);
+//数值（右对齐第二列，颜色跟随条目文本色/选中色）
+    const std::string& getValue() const;
+    EOGSMenuSubItem* setValue(const std::string& _value);
 //UTF8标记
     bool getUTF8Enabled() const;
     EOGSMenuSubItem* setUTF8Enabled(bool enabled);

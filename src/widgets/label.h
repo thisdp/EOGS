@@ -51,6 +51,8 @@ public:
 // 文本颜色
     DrawColor getColor() const;
     EOGSLabel* setColor(DrawColor _drawColor);
+// 前景色（供容器统一改子控件文字色，例如选中行反白时把文字切成黑色）
+    void setForegroundColor(DrawColor color) override { setColor(color); }
 // 裁剪
     bool getClip() const;
     EOGSLabel* setClip(bool _clip);

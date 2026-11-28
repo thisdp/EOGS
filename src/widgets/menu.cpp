@@ -75,6 +75,10 @@ void EOGSMenu::render(EOGS* eogs, int16_t parentRX, int16_t parentRY, int16_t pa
         scrollBarVertical.setX(getAbsW() - scrollBarVertical.getAbsW(), false);  // 计算滚动条的X坐标
     }
     if(wasRenderPosUpdated) scrollBarVertical.requestRenderPosUpdate();
+    /* 内容区右边留给滚动条：子项宽度扣掉滚动条宽度，
+       数值列右对齐时才不会压到滚动条（滚动条显示与否都不影响布局） */
+    int16_t contentW = static_cast<int16_t>(w - scrollBarVertical.getAbsW());
+    if (contentW < 1) contentW = static_cast<int16_t>(w);
     currentMenuItem->updateViewRange();  // 更新可见项范围
     int16_t clipEndX = renderX + w;
     int16_t clipEndY = renderY + h;
@@ -103,7 +107,7 @@ void EOGSMenu::render(EOGS* eogs, int16_t parentRX, int16_t parentRY, int16_t pa
                 if (item == nullptr) continue;
                 item->requestRenderPosUpdate();
                 eogs->setClipWindow(renderX, renderY, clipEndX, clipEndY); // 设置裁剪区域
-                item->render(eogs, renderX+shiftOutOffset, renderY-viewOffset, w, h);   //子项由自己渲染
+                item->render(eogs, renderX+shiftOutOffset, renderY-viewOffset, contentW, h);   //子项由自己渲染
             }
         }
         // 渲染当前菜单
@@ -133,9 +137,11 @@ void EOGSMenu::render(EOGS* eogs, int16_t parentRX, int16_t parentRY, int16_t pa
         for (int16_t i = startIndex; i <= endIndex && i < static_cast<int16_t>(currentChildrenItems->size()); i++) {
             EOGSMenuItem* item = (*currentChildrenItems)[i];
             if (item == nullptr) continue;
+            item->setSelected(i == selected);   // 选中状态与 index 保持一致（首帧/外部改 index 也生效）
+            item->setSelectionFullRow(fullRowSelection);  // 选中区模式：整行 / 内容包围盒
             item->requestRenderPosUpdate();
             eogs->setClipWindow(renderX, renderY, clipEndX, clipEndY); // 设置裁剪区域
-            item->render(eogs, renderX+shiftInOffset, renderY-viewOffset, w, h);   //子项由自己渲染
+            item->render(eogs, renderX+shiftInOffset, renderY-viewOffset, contentW, h);   //子项由自己渲染
         }
         // 更新选择框位置
         selectionAnimation.update(eogs);    //更新选择动画
@@ -184,9 +190,11 @@ void EOGSMenu::render(EOGS* eogs, int16_t parentRX, int16_t parentRY, int16_t pa
         }
         scrollBarVertical.setScrollValuePercent(scrollPercent);
         eogs->setMaxClipWindow(); // 设置裁剪区域
-        //渲染滚动条
+        //渲染滚动条（内容没有超出高度时不画，避免挡住数值列）
         updateScrollBarThumbSizeRatio();
-        scrollBarVertical.render(eogs, renderX, renderY, w, h);
+        if (currentMenuItem->getTotalChildrenHeight() > getAbsH()) {
+            scrollBarVertical.render(eogs, renderX, renderY, w, h);
+        }
     }
 }
 
@@ -212,6 +220,22 @@ EOGSMenu* EOGSMenu::setTextColor(DrawColor color) { textColor = color; return th
 DrawColor EOGSMenu::getSelectedTextColor() const { return selectedTextColor; }
 EOGSMenu* EOGSMenu::setSelectedTextColor(DrawColor color) { selectedTextColor = color; return this; }
 // 选中项背景颜色
+EOGSMenu* EOGSMenu::setSelectionFullRow(bool fullRow) {
+    fullRowSelection = fullRow;
+    if (currentMenuItem != nullptr) {
+        for (EOGSMenuItem* item : *currentMenuItem->getChildMenuItems()) {
+            if (item) item->setSelectionFullRow(fullRow);
+        }
+    }
+    return this;
+}
+
+bool EOGSMenu::getSelectionFill() const { return selectionFill; }
+EOGSMenu* EOGSMenu::setSelectionFill(bool fill) { selectionFill = fill; return this; }
+
+int16_t EOGSMenu::getSelectionRadius() const { return selectionRadius; }
+EOGSMenu* EOGSMenu::setSelectionRadius(int16_t radius) { selectionRadius = radius; return this; }
+
 DrawColor EOGSMenu::getSelectedBackgroundColor() const { return selectedBackgroundColor; }
 EOGSMenu* EOGSMenu::setSelectedBackgroundColor(DrawColor color) { selectedBackgroundColor = color; return this; }
 // 导航

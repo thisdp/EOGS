@@ -21,6 +21,55 @@ class EOGS;
 class EOGSAnimBase;
 class EOGSEventListener;
 class EOGSEvent;
+/* =====================================================================
+ * EOGSWidgetBase —— 所有控件的基类
+ * =====================================================================
+ *
+ * 一、坐标系
+ *   每个控件有 x/y/w/h 四个值，含义取决于四个相对标志：
+ *     isXRel/isYRel/isWRel/isHRel == false   → 绝对值（像素），相对父控件左上角
+ *     isXRel/isYRel/isWRel/isHRel == true    → 比例（0.0~1.0），乘以父控件的宽/高
+ *   例：setPosition(0.5, 0, true, false) 表示横向放在父控件一半宽的位置。
+ *   绝对子控件的 x/y 在父容器的渲染坐标（renderX/renderY）基础上叠加。
+ *
+ * 二、渲染生命周期（每帧对每个可见控件依次调用）
+ *   1) updateDimension(parentW, parentH)
+ *        把相对尺寸换算成绝对尺寸；dimensionUpdated 为 true 时直接跳过。
+ *   2) updateRenderPos(parentRX, parentRY, parentW, parentH)
+ *        计算 renderX/renderY（父渲染坐标 + 自身 x/y）；renderPosUpdated 为 true 时跳过。
+ *   3) render(...)
+ *        先调 1)、2)，再判断是否在父区域内（insideOfRenderArea），最后画自己；
+ *        容器类在画完自身后调用 renderChildren()。
+ *   自定义控件只需实现 render()（必要时重写 updateRenderPos）。
+ *
+ * 三、延迟更新（重要）
+ *   setPosition()/setSize()/setX()... 只是把 dimensionUpdated 置 false，
+ *   真正的换算发生在下一帧 render() 里。因此：
+ *     - setPosition() 之后立刻 getAbsX() 可能还是旧值；
+ *     - 需要立即生效时传 instant = true（requestDimensionUpdate(true)）。
+ *
+ * 四、所有权
+ *   addChild() 只挂指针、不接管生命周期；容器（EOGSScreen / EOGSRectangleContainer /
+ *   EOGSRow / EOGSColumn）的析构函数会 delete 所有子控件。
+ *   控件析构时会把自已从父容器摘掉，所以不要重复 delete。
+ *
+ * 五、通用状态槽位（flags / generalColor / generalHAlign / generalVAlign / generalAlign）
+ *   为了不给每个控件增加成员（128×64 的 MCU 上内存很紧），基类把状态压进一个
+ *   union：23 个 1bit 的 generalFlag、12 个 2bit 的 generalColor、12 个 2bit 的
+ *   HAlign/VAlign/generalAlign。
+ *   槽位是“每个对象实例”的私有状态：不同控件类复用同一个编号是安全的
+ *   （一个对象只可能是某一种控件），同一个类里不要给同一个槽位起两个别名。
+ *   哪个控件占用哪些槽位，由该控件自己的头文件在顶部用 #define 声明
+ *   （见 label.h、rectangle.h 的写法），基类不关心具体分配。
+ *
+ * 六、自定义控件步骤
+ *   1) 继承 EOGSWidget<MyWidget>，构造函数把 x/y/w/h 传给基类；
+ *   2) 在 render() 里用 eogs->drawXxx() 画图（坐标用 renderX/renderY/w/h）；
+ *   3) 需要容器时重写 isContainer()/getChildren()，并参照 EOGSRectangleContainer
+ *      在析构里 delete 子控件；
+ *   4) 用 EOGS::create<MyWidget>(...) 或 parent->create<MyWidget>(...) 创建。
+ * ===================================================================== */
+
 // 基础控件类基类
 class EOGSWidgetBase {
 protected:
@@ -173,6 +222,20 @@ public:
     void off(const EOGSEventID event);  // 移除特定事件的所有监听器
     void off(const EOGSEventID event, EOGSEventListener* listener);  // 移除特定事件的指定监听器
     void off();  // 移除this对象的所有监听器
+
+    /**
+     * @brief 焦点视觉（由 EOGSFocusManager 调用）
+     *        可聚焦控件重写它来改变外观：标签反色、行画选中条、开关加边框……
+     *        默认不做任何事，此时可以用 EOGSFocusManager::setRing(true) 画焦点框。
+     */
+    virtual void setFocused(bool focused) { (void)focused; }
+
+    /**
+     * @brief 前景色传播（容器用）
+     *        例如选中行时把自己和子控件的文字切成黑色，配合白底选中条。
+     *        默认不做任何事，文本控件（EOGSLabel）会实现它。
+     */
+    virtual void setForegroundColor(DrawColor color) { (void)color; }
     
     // 纯虚函数接口
     virtual void render(EOGS* eogs, int16_t parentRX, int16_t parentRY, int16_t parentW, int16_t parentH) = 0;

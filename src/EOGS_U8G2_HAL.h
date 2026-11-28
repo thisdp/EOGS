@@ -123,7 +123,7 @@ public:
     
     void drawHDottedLine(int16_t x, int16_t y, int16_t l) override {
         for (int i = 0; i < (int)l; i += 2) {
-            u8g2Interface->drawPixel((int16_t)x, (int16_t)(y + i));
+            u8g2Interface->drawPixel((int16_t)(x + i), (int16_t)y);
         }
     }
     

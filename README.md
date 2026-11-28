@@ -11,6 +11,9 @@ EOGS (Embedded OLED Graphical System) 是一个专为嵌入式系统设计的轻
 - 提供可定制的控件集
 - 支持动画效果
 - 支持输入处理
+- 内置折线图控件（EOGSChart）
+- 轻量布局容器（EOGSRow / EOGSColumn）
+- 焦点/按键导航管理（EOGSFocusManager）
 
 ## 快速开始
 
@@ -227,6 +230,20 @@ circleProgress->setProgress(75);  // 设置进度值
 ```
 
 #### Menu (菜单)
+
+菜单项支持“名称 + 数值”两列：`setText("定温")` + `setValue("180℃")`，数值自动右对齐，颜色跟随选中态
+（默认选中色 `XOR`，配合白色选中条自动变成黑字）。选中条默认铺满整行，可调：
+
+```cpp
+menu->setSelectionFill(true);        // 填充还是描边
+menu->setSelectionRadius(0);         // 圆角
+menu->setSelectionHorizontalExpansion(0);
+menu->setSelectionVerticalExpansion(0);
+menu->setNavigateLoop(true);         // 上下循环
+```
+
+内容不超过菜单高度时不绘制滚动条，避免挡住右侧数值列。
+
 菜单控件，用于创建层次化菜单系统。
 
 ```cpp
@@ -263,6 +280,44 @@ primitive->addPoint(10, 10, false);
 primitive->addPoint(50, 30, false);
 primitive->addPoint(100, 20, false);
 ```
+
+## 图表控件 (EOGSChart)
+
+128×64 上画趋势线的轻量折线图：多曲线、环形缓冲、自动量程、可选网格/边框/量程标注。
+
+```cpp
+#include "widgets/chart.h"
+
+auto* chart = eogs.create<EOGSChart>(8, 20, 112, 36, false, 64); // 每条曲线最多 64 点
+int8_t temp   = chart->addSeries(DrawColor::WHITE);
+int8_t target = chart->addSeries(DrawColor::WHITE);
+chart->setGrid(true)->setBorder(true);
+
+// 每个采样周期推一个点
+chart->push(temp,   236.4f);
+chart->push(target, 235.0f);
+```
+
+- `addSeries()` 最多 4 条，返回索引；`push()` 写入环形缓冲，`clear()` 清空数据；
+- `setAutoScale()`（默认）按当前窗口的 min/max 自动量程，`setYRange()` 可固定；
+- `setShowScale(true)` 在左上/左下标注量程；绘制自动裁剪，不会画出控件外。
+
+## 布局容器 (EOGSRow / EOGSColumn)
+
+最常用的两种“等分”布局，省去手算坐标：
+
+```cpp
+#include "widgets/layout.h"
+
+auto* row = eogs.create<EOGSRow>(0, 0, 128, 14, false, 1, 4); // padding=1, gap=4
+row->create<EOGSLabel>(0, 0, 0, 0)->setText("T");
+row->create<EOGSLabel>(0, 0, 0, 0)->setText("P");
+row->create<EOGSLabel>(0, 0, 0, 0)->setText("I");
+```
+
+- 子控件等分宽度（行）/ 高度（列），x/y/w/h 由容器写回，创建时填 0 即可；
+- `setPadding()` / `setGap()` / `setCrossAlign()`（Start/Center/End/Stretch）；
+- 隐藏的子控件不参与等分；容器析构会 delete 子控件。
 
 ## 动画系统
 
@@ -346,6 +401,33 @@ EOGS提供了一套输入处理类，用于处理数字和模拟输入。
 
 ### EOGSAnalogHysteresis
 用于处理模拟输入，具有滞后特性以避免抖动。
+
+### EOGSFocusManager（焦点导航）
+
+做菜单/参数页时，焦点切换、选中框、Confirm 事件可以交给它：
+
+```cpp
+#include "input/focus.h"
+
+EOGSFocusManager focus(eogs);
+focus.add(lblA)->add(lblB)->add(lblC);
+focus.bindKeys(keyNext, keyPrev, keyOk);   // 短按：下一个 / 上一个 / 确认
+focus.onActivate([](EOGSWidgetBase* w, int16_t idx){ /* ... */ });
+```
+
+- `next()/prev()` 循环切换并跳过隐藏控件；
+- `activate()` 给焦点控件发 `EOGSEventConfirm`（走事件系统），同时回调 `onActivate`；
+- 焦点外观由控件自己决定：容器（`EOGSRow`）会整行反白，普通控件（`EOGSLabel`）没有选中态；
+- 需要外框时 `setRing(true)`，框画在 `EOGS::postRender` 阶段（控件之上、送屏之前）；
+- 同一时刻只支持一个 FocusManager 接管 postRender。
+
+### EOGS::postRender
+
+在整棵控件树画完、`canvasUpdate()` 之前调用的钩子，适合画焦点框、状态叠加层：
+
+```cpp
+eogs.postRender = [](EOGS* e){ /* 叠加绘制 */ };
+```
 
 ## 许可证
 
