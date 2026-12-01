@@ -57,9 +57,16 @@ void EOGSFocusManager::clear() {
 
 void EOGSFocusManager::syncFocus(EOGSWidgetBase* previous) {
     EOGSWidgetBase* now = getFocused();
-    if (previous == now) return;
-    if (previous) previous->setFocused(false);
-    if (now) now->setFocused(true);
+    if (previous != now) {
+        if (previous) previous->setFocused(false);
+        if (now) now->setFocused(true);
+    }
+    if (focusCb && now) focusCb(now, index);
+}
+
+bool EOGSFocusManager::isSelectable(EOGSWidgetBase* w) const {
+    if (w == nullptr || !w->isVisible()) return false;
+    return (!filter || filter(w));
 }
 
 EOGSWidgetBase* EOGSFocusManager::getFocused() const {
@@ -73,14 +80,23 @@ bool EOGSFocusManager::setIndex(int16_t i) {
         index = -1;
         return false;
     }
-    if (i < 0) i = static_cast<int16_t>(items.size() - 1);
-    if (i >= static_cast<int16_t>(items.size())) i = 0;
-    /* 跳过隐藏项，最多绕一圈 */
-    int16_t tries = static_cast<int16_t>(items.size());
-    while (tries-- > 0 && !items[static_cast<size_t>(i)]->isVisible()) {
-        i = static_cast<int16_t>((i + 1) % items.size());
+    if (loop) {
+        if (i < 0) i = static_cast<int16_t>(items.size() - 1);
+        if (i >= static_cast<int16_t>(items.size())) i = 0;
+    } else if (i < 0 || i >= static_cast<int16_t>(items.size())) {
+        return false;
     }
-    if (!items[static_cast<size_t>(i)]->isVisible()) return false;
+    /* 跳过不可聚焦项，最多绕一圈 */
+    int16_t tries = static_cast<int16_t>(items.size());
+    while (tries-- > 0 && !isSelectable(items[static_cast<size_t>(i)])) {
+        ++i;
+        if (i >= static_cast<int16_t>(items.size())) {
+            if (!loop) return false;
+            i = 0;
+        }
+    }
+    if (!isSelectable(items[static_cast<size_t>(i)])) return false;
+    if (i == index) return true;
     index = i;
     syncFocus(prev);
     return true;
@@ -92,9 +108,14 @@ bool EOGSFocusManager::next() {
     const int16_t before = index;
     int16_t i = index;
     for (size_t n = 0; n < items.size(); ++n) {
-        i = static_cast<int16_t>((i + 1) % items.size());
-        if (items[static_cast<size_t>(i)]->isVisible()) break;
+        ++i;
+        if (i >= static_cast<int16_t>(items.size())) {
+            if (!loop) return false;
+            i = 0;
+        }
+        if (isSelectable(items[static_cast<size_t>(i)])) break;
     }
+    if (!isSelectable(items[static_cast<size_t>(i)])) return false;
     index = i;
     syncFocus(prev);
     return index != before;
@@ -106,9 +127,14 @@ bool EOGSFocusManager::prev() {
     const int16_t before = index;
     int16_t i = index;
     for (size_t n = 0; n < items.size(); ++n) {
-        i = static_cast<int16_t>((i - 1 + items.size()) % items.size());
-        if (items[static_cast<size_t>(i)]->isVisible()) break;
+        --i;
+        if (i < 0) {
+            if (!loop) return false;
+            i = static_cast<int16_t>(items.size() - 1);
+        }
+        if (isSelectable(items[static_cast<size_t>(i)])) break;
     }
+    if (!isSelectable(items[static_cast<size_t>(i)])) return false;
     index = i;
     syncFocus(prev);
     return index != before;

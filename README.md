@@ -419,7 +419,9 @@ focus.onActivate([](EOGSWidgetBase* w, int16_t idx){ /* ... */ });
 - `activate()` 给焦点控件发 `EOGSEventConfirm`（走事件系统），同时回调 `onActivate`；
 - 焦点外观由控件自己决定：容器（`EOGSRow`）会整行反白，普通控件（`EOGSLabel`）没有选中态；
 - 需要外框时 `setRing(true)`，框画在 `EOGS::postRender` 阶段（控件之上、送屏之前）；
-- 同一时刻只支持一个 FocusManager 接管 postRender。
+- 同一时刻只支持一个 FocusManager 接管 postRender；
+- `EOGSMenu` 的导航已经委托给 FocusManager（`setFilter` 过滤不可选项、`setLoop` 控制循环），
+  菜单自身只负责选中框动画/滚动/颜色。
 
 ### EOGS::postRender
 

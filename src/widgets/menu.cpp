@@ -35,6 +35,83 @@ EOGSMenu::EOGSMenu(float _x, float _y, float _w, float _h, bool _isRelative)
       currentMenuItem(this), prevMenuItem(this),
       scrollBarVertical(_w-8,0,8,_h,false,true){}
 
+EOGSMenu::~EOGSMenu() {
+    delete focus;
+    focus = nullptr;
+}
+
+/* 第一次渲染时建立 FocusManager：菜单只保留“选中之后做什么”，
+   上下移动/跳过不可选项/循环 都交给 EOGSFocusManager。 */
+void EOGSMenu::ensureFocus(EOGS* eogs) {
+    if (focus != nullptr || eogs == nullptr) return;
+    focus = new EOGSFocusManager(*eogs, false);
+    focus->setLoop(navigateLoop);
+    focus->setFilter([](EOGSWidgetBase* w) {
+        return static_cast<EOGSMenuItem*>(w)->getSelectable();
+    });
+    focus->onFocusChanged([this](EOGSWidgetBase*, int16_t idx) { applySelection(idx); });
+    syncFocusLevel();
+}
+
+void EOGSMenu::syncFocusLevel() {
+    if (focus == nullptr || currentMenuItem == nullptr) return;
+    focus->onFocusChanged(nullptr);          // 同步期间不要触发选中动画
+    focus->clear();
+    for (EOGSMenuItem* item : *currentMenuItem->getChildMenuItems()) {
+        if (item != nullptr) focus->add(item);
+    }
+    focusLevel = currentMenuItem;
+    focusItemCount = static_cast<int16_t>(currentMenuItem->getChildMenuItems()->size());
+    int16_t idx = currentMenuItem->getSelectedSubItemIndex();
+    focus->onFocusChanged([this](EOGSWidgetBase*, int16_t i) { applySelection(i); });
+    if (idx < 0) idx = 0;
+    focus->setIndex(idx);
+    applySelection(idx);   // setIndex 在索引没变时不会回调，这里补一次，保证首帧有选中框
+}
+
+/* 选中索引变化后的副作用：强制更新目标项、启动选中框/滚动动画、同步条目颜色 */
+void EOGSMenu::applySelection(int16_t index) {
+    if (currentMenuItem == nullptr) return;
+    const std::vector<EOGSMenuItem*>* items = currentMenuItem->getChildMenuItems();
+    if (index < 0 || index >= static_cast<int16_t>(items->size())) return;
+    EOGSMenuItem* selectedItem = (*items)[index];
+    if (selectedItem == nullptr) return;
+
+    selectedItem->requestDimensionUpdate(true);
+    selectedItem->requestRenderPosUpdate(true);
+    selectedItem->requestTextUpdate(true);
+    selectedItem->requestTextAlignUpdate(true);
+    selectedItem->requestImageAlignUpdate(true);
+    selectedItem->requestSelectAreaUpdate(true);
+
+    selectionStartX = selectionX;
+    selectionStartY = selectionY;
+    selectionStartW = selectionW;
+    selectionStartH = selectionH;
+    selectionAnimation.start();
+
+    currentMenuItem->setSelectedSubItemIndex(index);
+
+    int16_t itemTop = selectedItem->getAbsY();
+    int16_t itemBottom = itemTop + selectedItem->getAbsH();
+    int16_t menuHeight = currentMenuItem->getMenuHeight();
+    int16_t currentViewOffset = currentMenuItem->getViewOffset();
+    int16_t targetViewOffset = currentViewOffset;
+    if (itemTop < currentViewOffset) targetViewOffset = itemTop;
+    else if (itemBottom - menuHeight > currentViewOffset) targetViewOffset = itemBottom - menuHeight;
+    scrollStartOffset = currentViewOffset;
+    scrollTargetOffset = targetViewOffset;
+    scrollAnimation.start();
+}
+
+int16_t EOGSMenu::levelOffset(uint8_t i) {
+    if (i >= slideCount) return 0;
+    const float p = subItemMenuNavigationAnimation.isRunning()
+                        ? subItemMenuNavigationAnimation.getProgress()
+                        : 1.0f;
+    return (int16_t)(slideStart[i] + (slideEnd[i] - slideStart[i]) * p);
+}
+
 bool EOGSMenu::isContainer() const { return true; }
 int16_t EOGSMenu::getMenuHeight() { return getAbsH(); }
 EOGSMenuItem* EOGSMenu::getParentMenuItem() { return static_cast<EOGSMenuItem*>(this); }
@@ -75,6 +152,12 @@ void EOGSMenu::render(EOGS* eogs, int16_t parentRX, int16_t parentRY, int16_t pa
         scrollBarVertical.setX(getAbsW() - scrollBarVertical.getAbsW(), false);  // 计算滚动条的X坐标
     }
     if(wasRenderPosUpdated) scrollBarVertical.requestRenderPosUpdate();
+    ensureFocus(eogs);
+    if (focus != nullptr && currentMenuItem != nullptr &&
+        (currentMenuItem != focusLevel ||
+         focusItemCount != static_cast<int16_t>(currentMenuItem->getChildMenuItems()->size()))) {
+        syncFocusLevel();
+    }
     /* 内容区右边留给滚动条：子项宽度扣掉滚动条宽度，
        数值列右对齐时才不会压到滚动条（滚动条显示与否都不影响布局） */
     int16_t contentW = static_cast<int16_t>(w - scrollBarVertical.getAbsW());
@@ -85,40 +168,28 @@ void EOGSMenu::render(EOGS* eogs, int16_t parentRX, int16_t parentRY, int16_t pa
     eogs->setClipWindow(renderX, renderY, clipEndX, clipEndY); // 设置裁剪区域
     if (insideOfRenderArea || renderOutsideOfRenderArea) {
         if(currentMenuItem == nullptr) return;
-        int16_t shiftInOffset = 0;
-        int16_t shiftOutOffset = 0;
         // 更新子菜单切换动画
         subItemMenuNavigationAnimation.update(eogs);
-        if(subItemMenuNavigationAnimation.isRunning()){ //如果动画正在运行
-            if(subItemMenuNavigationDirection){ //去父菜单，上一菜单往右侧移出
-                shiftInOffset = -(1-subItemMenuNavigationAnimation.getProgress())*w;    //-w->0
-                shiftOutOffset = (subItemMenuNavigationAnimation.getProgress())*w;      //0->w
-            }else{  //去子菜单，上一菜单往左侧移出
-                shiftInOffset = (1-subItemMenuNavigationAnimation.getProgress())*w;     //w->0
-                shiftOutOffset = -(subItemMenuNavigationAnimation.getProgress())*w;     //0->-w
-            }
-            // 渲染子上一个菜单的子项
-            const std::vector<EOGSMenuItem*>* prevChildren = prevMenuItem->getChildMenuItems();
-            int16_t startIndex = prevMenuItem->getTopViewIndex();
-            int16_t endIndex = prevMenuItem->getBottomViewIndex();
-            int16_t viewOffset = prevMenuItem->getViewOffset();
-            for (int16_t i = startIndex; i <= endIndex && i < static_cast<int16_t>(prevChildren->size()); i++) {
-                EOGSMenuItem* item = (*prevChildren)[i];
-                if (item == nullptr) continue;
-                item->requestRenderPosUpdate();
-                eogs->setClipWindow(renderX, renderY, clipEndX, clipEndY); // 设置裁剪区域
-                item->render(eogs, renderX+shiftOutOffset, renderY-viewOffset, contentW, h);   //子项由自己渲染
-            }
+        const float navP = subItemMenuNavigationAnimation.isRunning()
+                             ? subItemMenuNavigationAnimation.getProgress() : 1.0f;
+        if (!subItemMenuNavigationAnimation.isRunning()) {
+            /* 转场结束：栈收敛成当前这一层 */
+            slideCount = 1;
+            slideLevels[0] = currentMenuItem;
+            slideStart[0] = 0;
+            slideEnd[0] = 0;
         }
-        // 渲染当前菜单
+
+        // 当前菜单（选择框/滚动用）
         int16_t startIndex = currentMenuItem->getTopViewIndex();
         int16_t endIndex = currentMenuItem->getBottomViewIndex();
         const std::vector<EOGSMenuItem*>* currentChildrenItems = currentMenuItem->getChildMenuItems();
         int16_t viewOffset = currentMenuItem->getViewOffset();
         int16_t selected = currentMenuItem->getSelectedSubItemIndex();
         bool selectedAvailable = (selected >= 0 && selected < static_cast<int16_t>(currentChildrenItems->size()));
-        // 渲染选择框
-        if(selectedAvailable){
+
+        // 渲染选择框：画在子项之前（否则会盖住文字）；转场中不画
+        if(selectedAvailable && !subItemMenuNavigationAnimation.isRunning()){
             if(selectionRadius > 0){
                 if(selectionFill){
                     eogs->drawRBox(selectionX, selectionY, selectionW, selectionH, selectionRadius);
@@ -133,16 +204,30 @@ void EOGSMenu::render(EOGS* eogs, int16_t parentRX, int16_t parentRY, int16_t pa
                 }
             }
         }
-        // 渲染当前菜单子项
-        for (int16_t i = startIndex; i <= endIndex && i < static_cast<int16_t>(currentChildrenItems->size()); i++) {
-            EOGSMenuItem* item = (*currentChildrenItems)[i];
-            if (item == nullptr) continue;
-            item->setSelected(i == selected);   // 选中状态与 index 保持一致（首帧/外部改 index 也生效）
-            item->setSelectionFullRow(fullRowSelection);  // 选中区模式：整行 / 内容包围盒
-            item->requestRenderPosUpdate();
-            eogs->setClipWindow(renderX, renderY, clipEndX, clipEndY); // 设置裁剪区域
-            item->render(eogs, renderX+shiftInOffset, renderY-viewOffset, contentW, h);   //子项由自己渲染
+
+        /* 渲染滑动栈：从旧到新，每层用各自“起始偏移 → 终点”插值，打断时从当前偏移续接 */
+        const int16_t wPix = static_cast<int16_t>(w);
+        for (uint8_t li = 0; li < slideCount; ++li) {
+            EOGSMenuItem* lvl = slideLevels[li];
+            if (lvl == nullptr) continue;
+            const int16_t off = static_cast<int16_t>(slideStart[li] + (slideEnd[li] - slideStart[li]) * navP);
+            if (off <= -wPix || off >= wPix) continue;   // 完全在屏幕外
+            const std::vector<EOGSMenuItem*>* kids = lvl->getChildMenuItems();
+            const int16_t viewOff = lvl->getViewOffset();
+            const int16_t selIdx = lvl->getSelectedSubItemIndex();
+            const int16_t first = lvl->getTopViewIndex();
+            const int16_t last = lvl->getBottomViewIndex();
+            for (int16_t i = first; i <= last && i < static_cast<int16_t>(kids->size()); i++) {
+                EOGSMenuItem* item = (*kids)[i];
+                if (item == nullptr) continue;
+                item->setSelected(i == selIdx);
+                item->setSelectionFullRow(fullRowSelection);
+                item->requestRenderPosUpdate();
+                eogs->setClipWindow(renderX, renderY, clipEndX, clipEndY);
+                item->render(eogs, renderX + off, renderY - viewOff, contentW, h);
+            }
         }
+
         // 更新选择框位置
         selectionAnimation.update(eogs);    //更新选择动画
         if(selectedAvailable){
@@ -239,11 +324,18 @@ EOGSMenu* EOGSMenu::setSelectionRadius(int16_t radius) { selectionRadius = radiu
 DrawColor EOGSMenu::getSelectedBackgroundColor() const { return selectedBackgroundColor; }
 EOGSMenu* EOGSMenu::setSelectedBackgroundColor(DrawColor color) { selectedBackgroundColor = color; return this; }
 // 导航
-EOGSMenu* EOGSMenu::setNavigateLoop(bool loop) { navigateLoop = loop; return this; }
+EOGSMenu* EOGSMenu::setNavigateLoop(bool loop) {
+    navigateLoop = loop;
+    if (focus != nullptr) focus->setLoop(loop);
+    return this;
+}
 bool EOGSMenu::getNavigateLoop() const { return navigateLoop; }
 // 选择
 EOGSMenu* EOGSMenu::setSelectedSubItemIndex(int16_t index){ return subItemNavigateTo(index); }
-int16_t EOGSMenu::getSelectedSubItemIndex() const { return currentMenuItem->getSelectedSubItemIndex(); }
+int16_t EOGSMenu::getSelectedSubItemIndex() const {
+    if (focus != nullptr) return focus->getIndex();
+    return currentMenuItem->getSelectedSubItemIndex();
+}
 EOGSMenuItem *EOGSMenu::getSelectedSubItem() const { return currentMenuItem->getSelectedSubItem(); }
 //选择框水平扩展
 int16_t EOGSMenu::getSelectionHorizontalExpansion() const { return selectionHorizontalExpansion; }
@@ -259,6 +351,7 @@ EOGSMenu* EOGSMenu::setSelectionVerticalExpansion(int16_t value) {
 }
 // 导航
 EOGSMenu* EOGSMenu::subItemNavigateUp() {
+    if (focus != nullptr) { focus->prev(); return this; }
     int16_t currentIndex = getSelectedSubItemIndex();
     int16_t targetIndex = findNextSelectableIndex(currentIndex, false);  // 向前查找
     if(targetIndex != -1) {
@@ -267,6 +360,7 @@ EOGSMenu* EOGSMenu::subItemNavigateUp() {
     return this;
 }
 EOGSMenu* EOGSMenu::subItemNavigateDown() {
+    if (focus != nullptr) { focus->next(); return this; }
     int16_t currentIndex = getSelectedSubItemIndex();
     int16_t targetIndex = findNextSelectableIndex(currentIndex, true);  // 向后查找
     if(targetIndex != -1) {
@@ -313,77 +407,90 @@ int16_t EOGSMenu::findNextSelectableIndex(int16_t startIndex, bool forward) {
 EOGSMenu* EOGSMenu::subItemNavigateTo(int16_t targetIndex){
     if(currentMenuItem == nullptr) return this;
     const std::vector<EOGSMenuItem*>* items = currentMenuItem->getChildMenuItems();
-    int16_t itemCount = static_cast<int16_t>(items->size());
-    if(itemCount == 0) return this;
-    if(navigateLoop) {  //循环模式
-        targetIndex = fastMod(targetIndex, itemCount);
-    }else if(targetIndex < 0 || targetIndex >= itemCount){  //非循环模式
-        return this;
-    }
-    
-    // 检查目标项是否可选
-    EOGSMenuItem* targetItem = (*items)[targetIndex];
-    if(targetItem != nullptr && !targetItem->getSelectable()) {
-        // 如果不可选，直接返回，不执行任何操作
-        return this;
-    }
-    
-    EOGSMenuItem* selectedItem = (*items)[targetIndex];
-    //滑动前强制更新一次目标子项的相关尺寸
-    selectedItem->requestDimensionUpdate(true); //Force Update
-    selectedItem->requestRenderPosUpdate(true); //Force Update
-    selectedItem->requestTextUpdate(true);  //Force Update Text
-    selectedItem->requestTextAlignUpdate(true); //Force Update Text Align
-    selectedItem->requestImageAlignUpdate(true); //Force Update Image Align
-    selectedItem->requestSelectAreaUpdate(true); //Force Update Selection Aera
-    
-    selectionStartX = selectionX;
-    selectionStartY = selectionY;
-    selectionStartW = selectionW;
-    selectionStartH = selectionH;
-    selectionAnimation.start();
+    if(items->empty()) return this;
 
-    currentMenuItem->setSelectedSubItemIndex(targetIndex);
-    // 更新 viewOffset 以确保选中项可见，并启动滚动动画
-    int16_t itemTop = selectedItem->getAbsY();  // 使用预计算的Y坐标
-    int16_t itemBottom = itemTop + selectedItem->getAbsH();
-    int16_t menuHeight = currentMenuItem->getMenuHeight();
-    int16_t currentViewOffset = currentMenuItem->getViewOffset();
-    // 计算目标滚动偏移量
-    int16_t targetViewOffset = currentViewOffset;
-    // 如果选中项的y在可视区域上方，则向上滚动
-    if (itemTop < currentViewOffset) targetViewOffset = itemTop;
-    // 如果选中项的y+h在可视区域的下方，则向下滚动
-    else if (itemBottom - menuHeight > currentViewOffset) targetViewOffset = itemBottom - menuHeight;
-    // 启动滚动动画
-    scrollStartOffset = currentViewOffset;
-    scrollTargetOffset = targetViewOffset;
-    scrollAnimation.start();
+    if (focus != nullptr) {
+        /* 索引解析（循环/跳过不可选）交给 FocusManager，回调里做选中动画 */
+        focus->setIndex(targetIndex);
+        return this;
+    }
+
+    /* 首次 render 之前还没建立 FocusManager：退化为直接解析 + 应用 */
+    int16_t itemCount = static_cast<int16_t>(items->size());
+    if(navigateLoop) targetIndex = fastMod(targetIndex, itemCount);
+    else if(targetIndex < 0 || targetIndex >= itemCount) return this;
+    EOGSMenuItem* targetItem = (*items)[targetIndex];
+    if(targetItem == nullptr || !targetItem->getSelectable()) return this;
+    applySelection(targetIndex);
     return this;
 }
+
 // 导航至菜单
 EOGSMenu* EOGSMenu::subItemNavigateInto(EOGSMenuItem* item) {
-    if(item == nullptr) return this;
+    if(item == nullptr || item == currentMenuItem) return this;
     if(!item->getEnterable()) return this;  // 不可进入
     if(item->getChildMenuItems()->size() == 0) return this;   //无子项目，不可进入
+
     subItemMenuNavigationDirection = 0;
     if(currentMenuItem != nullptr){
         subItemMenuNavigationDirection = currentMenuItem->isParentMenuItem(item);    //如果是父级，则往右滑动，否则往左滑动
     }
 
+    const int16_t wPix = static_cast<int16_t>(w);
+    const int16_t dir = subItemMenuNavigationDirection ? 1 : -1;   // 去父菜单 +1，去子菜单 -1
+
+    /* 1. 收集在途层级及其当前屏幕偏移；没有动画时只有当前这一层 */
+    int16_t offs[MAX_SLIDE_LEVELS];
+    uint8_t n = 0;
+    if (subItemMenuNavigationAnimation.isRunning() && slideCount > 0) {
+        n = slideCount;
+        for (uint8_t i = 0; i < n; ++i) offs[i] = levelOffset(i);
+    } else {
+        n = 1;
+        slideLevels[0] = currentMenuItem;
+        offs[0] = 0;
+    }
+
+    /* 2. 丢掉已经完全滑出屏幕的旧层 */
+    uint8_t drop = 0;
+    while (drop + 1 < n && (offs[drop] <= -wPix || offs[drop] >= wPix)) ++drop;
+    if (drop > 0) {
+        for (uint8_t i = drop; i < n; ++i) {
+            slideLevels[i - drop] = slideLevels[i];
+            offs[i - drop] = offs[i];
+        }
+        n = static_cast<uint8_t>(n - drop);
+    }
+
+    /* 3. 最多保留 MAX_SLIDE_LEVELS-1 层，再压入新层 */
+    while (n >= MAX_SLIDE_LEVELS) {
+        for (uint8_t i = 1; i < n; ++i) {
+            slideLevels[i - 1] = slideLevels[i];
+            offs[i - 1] = offs[i];
+        }
+        --n;
+    }
+
+    /* 4. 新层贴着最前面那层滑入；所有层用同一进度插值到各自终点 */
+    for (uint8_t i = 0; i < n; ++i) slideStart[i] = offs[i];
+    slideLevels[n] = item;
+    slideStart[n] = static_cast<int16_t>((n ? offs[n - 1] : 0) - dir * wPix);
+    ++n;
+    slideCount = n;
+    for (uint8_t i = 0; i < n; ++i) {
+        slideEnd[i] = static_cast<int16_t>(dir * static_cast<int16_t>(n - 1 - i) * wPix);
+    }
+    subItemMenuNavigationAnimation.start();
+
     prevMenuItem = currentMenuItem;
     currentMenuItem = item;
-    //导航后需要移动至目标视图偏移
-    //scrollStartOffset = prevMenuItem->getViewOffset();
     scrollTargetOffset = currentMenuItem->getViewOffset();  //直接切换
-    //scrollAnimation.start();
-    //导航后加入子菜单切换动画
-    subItemMenuNavigationAnimation.start();
     selectionStartX = selectionX;
     selectionStartY = selectionY;
     selectionStartW = selectionW;
     selectionStartH = selectionH;
     selectionAnimation.start();
+    if (focus != nullptr) syncFocusLevel();   // 换层：重新绑定该层的可聚焦项
     return this;
 }
 // 导航至当前选中菜单

@@ -2,6 +2,11 @@
 // Created by thisdp 2025/8/26.
 // Menu Widget for EOGS
 //
+// 菜单只负责“选中之后画什么”：选中框动画、滚动、条目颜色（applySelection）。
+// 上下移动、循环、跳过不可选项 这些导航逻辑交给 EOGSFocusManager：
+//   focus->setFilter(可选项) / setLoop(navigateLoop) / setIndex() / next() / prev()
+// 菜单层级切换（进入/返回子菜单）时重新同步 focus 的列表。
+//
 #pragma once
 
 #include "../EOGS.h"
@@ -10,6 +15,7 @@
 #include <string>
 #include <algorithm>
 #include "../animation/animation.h"
+#include "../input/focus.h"
 #include "menuitem.h"
 #include "scrollbar.h"
 
@@ -20,6 +26,21 @@ public:
     static constexpr bool ScrollBarRefViewOffset = 0;
     static constexpr bool ScrollBarRefSelectIndex = 1;
 protected:
+    /// 导航交给 FocusManager：菜单只负责“选中之后画什么”
+    EOGSFocusManager* focus = nullptr;
+    EOGSMenuItem* focusLevel = nullptr;   // 当前同步到的菜单层级
+    // 子菜单转场：最多 3 层同时在屏（旧层/当前层/新层），每层各自从“当前偏移”续接到目标位置
+    static constexpr uint8_t MAX_SLIDE_LEVELS = 3;
+    EOGSMenuItem* slideLevels[MAX_SLIDE_LEVELS] = {nullptr, nullptr, nullptr};
+    int16_t slideStart[MAX_SLIDE_LEVELS] = {0, 0, 0};
+    int16_t slideEnd[MAX_SLIDE_LEVELS] = {0, 0, 0};
+    uint8_t slideCount = 0;
+    int16_t levelOffset(uint8_t i);   // 某层当前屏幕偏移（插值）
+    int16_t focusItemCount = -1;          // 当前层级的子项数（变化时重新同步）
+    void ensureFocus(EOGS* eogs);
+    void syncFocusLevel();
+    void applySelection(int16_t index);   // 选中动画/滚动/颜色等副作用
+
     //需要内存填充
     DrawColor textColor : 2;                  // 文本颜色(默认)
     DrawColor selectedTextColor : 2;          // 选中文本颜色(默认)
@@ -66,12 +87,13 @@ public:
     // 构造函数
     EOGSMenu(float _x, float _y, float _w, float _h, bool _isRelative = false);
 
-    ~EOGSMenu() = default;
+    ~EOGSMenu();
     bool isContainer() const override;
     int16_t getMenuHeight() override;
     EOGSMenuItem* getParentMenuItem() override;
     EOGSMenuItem* getRootMenuItem() override;
     EOGSScrollBar* getVerticalScrollBar();
+    EOGSFocusManager* getFocusManager() { return focus; }
 
     void requestScrollBarThumbSizeRatioUpdate();
     bool updateScrollBarThumbSizeRatio();

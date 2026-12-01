@@ -68,6 +68,22 @@ public:
         return this;
     }
 
+    /// 是否循环：false 时 next()/prev() 到两端停住
+    EOGSFocusManager* setLoop(bool on) { loop = on; return this; }
+    bool isLoop() const { return loop; }
+
+    /// 可聚焦过滤：返回 false 的项会被跳过（例如菜单里 isSelectable=false 的项）
+    EOGSFocusManager* setFilter(std::function<bool(EOGSWidgetBase*)> f) {
+        filter = std::move(f);
+        return this;
+    }
+
+    /// 焦点变化回调：在 setFocused 切换之后调用，参数是新焦点控件与索引
+    EOGSFocusManager* onFocusChanged(std::function<void(EOGSWidgetBase*, int16_t)> cb) {
+        focusCb = std::move(cb);
+        return this;
+    }
+
     /// 把按键直接绑成导航：nextKey 短按下一个、prevKey 短按上一个、okKey 短按确认
     void bindKeys(EOGSDigitalButton& nextKey, EOGSDigitalButton& prevKey, EOGSDigitalButton& okKey);
 
@@ -90,6 +106,12 @@ private:
     DrawColor ringColor = DrawColor::WHITE;
     int16_t ringPadding = 1;
     std::function<void(EOGSWidgetBase*, int16_t)> activateCb;
+    std::function<bool(EOGSWidgetBase*)> filter;
+    std::function<void(EOGSWidgetBase*, int16_t)> focusCb;
+    bool loop = true;
+
+    /// 可见且通过 filter 才算可聚焦
+    bool isSelectable(EOGSWidgetBase* w) const;
 
     static EOGSFocusManager* s_active;
 };
