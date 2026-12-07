@@ -156,6 +156,7 @@ protected:
     EOGSMenuItem* parentMenuItem;         // 父菜单项（菜单系统中的parentItem）
     std::string text;                     // 文本内容（左对齐）
     std::string value;                    // 数值内容（右对齐第二列）
+    bool valueFocused = false;            // 数值处于编辑焦点：反色高亮
     int16_t textX, textY;                 // 文本渲染坐标
     int16_t textW, textH;                 // 文本宽度高
     int16_t valueX, valueW;               // 数值渲染坐标与宽度（垂直基线同 textY）
@@ -215,6 +216,11 @@ public:
 //数值（右对齐第二列，颜色跟随条目文本色/选中色）
     const std::string& getValue() const;
     EOGSMenuSubItem* setValue(const std::string& _value);
+    /* 数值焦点（编辑态）：反色框，配合 +/- 修改 */
+    bool getValueFocused() const;
+    EOGSMenuSubItem* setValueFocused(bool focused);
+    /* 只画数值（聚焦时带反色框）：菜单在画完选择框之后再调用，避免被 XOR 反色 */
+    void renderValue(EOGS* eogs);
 //UTF8标记
     bool getUTF8Enabled() const;
     EOGSMenuSubItem* setUTF8Enabled(bool enabled);

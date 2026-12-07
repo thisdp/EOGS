@@ -21,12 +21,17 @@
 
 inline int16_t fastMod(int16_t x, int16_t a);
 
-class EOGSMenu : public EOGSMenuItem {  //EOGSMenu继承自EOGSMenuItem，作为菜单本体，也是根菜单项
+class EOGSMenu : public EOGSMenuItem {
+public:
+    /* 数值调整回调：菜单只转发 (index, delta)，具体改什么由应用决定 */
+    using EOGSValueStep = std::function<void(int16_t index, int8_t delta)>;
+  //EOGSMenu继承自EOGSMenuItem，作为菜单本体，也是根菜单项
 public:
     static constexpr bool ScrollBarRefViewOffset = 0;
     static constexpr bool ScrollBarRefSelectIndex = 1;
 protected:
     /// 导航交给 FocusManager：菜单只负责“选中之后画什么”
+    EOGSValueStep valueStepCb;
     EOGSFocusManager* focus = nullptr;
     EOGSMenuItem* focusLevel = nullptr;   // 当前同步到的菜单层级
     // 子菜单转场：最多 3 层同时在屏（旧层/当前层/新层），每层各自从“当前偏移”续接到目标位置
@@ -94,6 +99,17 @@ public:
     EOGSMenuItem* getRootMenuItem() override;
     EOGSScrollBar* getVerticalScrollBar();
     EOGSFocusManager* getFocusManager() { return focus; }
+
+    /* ---- 数值编辑：两种入口都保留 ----
+     * 1) 聚焦后改：setSelectedValueFocused(true)，菜单进入“值编辑”，此时上下键由应用改成 step；
+     * 2) 不聚焦改：应用在别的按键/通道里直接调 stepSelectedValue()，上下滚动仍保持导航。
+     * 菜单本身不关心值是什么，只把 (index, delta) 交给 onValueStep 回调。 */
+    EOGSMenu* onValueStep(EOGSValueStep cb) { valueStepCb = std::move(cb); return this; }
+    EOGSMenu* stepSelectedValue(int8_t delta);          /* 对当前行改值（是否聚焦都可以） */
+    EOGSMenu* setSelectedValueFocused(bool on);         /* 当前行数值聚焦/取消 */
+    bool      isSelectedValueFocused();
+    /* 当前是否在根菜单层（不是子菜单里） */
+    bool isAtRootMenu() { return currentMenuItem == static_cast<EOGSMenuItem*>(this); }
 
     void requestScrollBarThumbSizeRatioUpdate();
     bool updateScrollBarThumbSizeRatio();

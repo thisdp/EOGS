@@ -429,14 +429,8 @@ void EOGSMenuSubItem::render(EOGS* eogs, int16_t parentRX, int16_t parentRY, int
         if(clip) eogs->setMaxClipWindow();
         
     }
-    // 渲染数值（右对齐第二列）
-    if (!value.empty()) {
-        eogs->setFont(font == nullptr ? eogs->getDefaultFont() : font);
-        eogs->setDrawColor(isSelected ? selectedTextColor : textColor);
-        eogs->setFontMode(isFontTransparent);
-        if (isUTF8) eogs->drawUTF8Text(valueX, textY, value);
-        else eogs->drawText(valueX, textY, value);
-    }
+    // 渲染数值（右对齐第二列）；聚焦时交给菜单在选择框之后画
+    if (!value.empty() && !valueFocused) renderValue(eogs);
     if (image != nullptr) {
         eogs->setDrawColor(isSelected? selectedImageColor : imageColor);
         eogs->drawBMP(imageX, imageY, imageW, imageH, image);
@@ -484,6 +478,31 @@ EOGSMenuSubItem* EOGSMenuSubItem::setValue(const std::string& _value) {
     requestTextUpdate();
     return this;
 }
+void EOGSMenuSubItem::renderValue(EOGS* eogs) {
+    if (eogs == nullptr || value.empty()) return;
+    eogs->setFont(font == nullptr ? eogs->getDefaultFont() : font);
+    eogs->setFontMode(isFontTransparent);
+    if (valueFocused) {
+        /* 编辑焦点：与行底色相反的实心框 + 反色文字 */
+        const DrawColor boxColor = isSelected ? DrawColor::BLACK : DrawColor::WHITE;
+        const DrawColor txtColor = isSelected ? DrawColor::WHITE : DrawColor::BLACK;
+        eogs->setDrawColor(boxColor);
+        eogs->drawBox(valueX - 2, static_cast<int16_t>(renderY + 1),
+                      static_cast<int16_t>(valueW + 4), static_cast<int16_t>(h - 2));
+        eogs->setDrawColor(txtColor);
+    } else {
+        eogs->setDrawColor(isSelected ? selectedTextColor : textColor);
+    }
+    if (isUTF8) eogs->drawUTF8Text(valueX, textY, value);
+    else eogs->drawText(valueX, textY, value);
+}
+
+bool EOGSMenuSubItem::getValueFocused() const { return valueFocused; }
+EOGSMenuSubItem* EOGSMenuSubItem::setValueFocused(bool focused) {
+    valueFocused = focused;
+    return this;
+}
+
 
 const std::string& EOGSMenuSubItem::getValue() const { return value; }
 

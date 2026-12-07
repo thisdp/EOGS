@@ -106,6 +106,26 @@ void EOGSMenu::applySelection(int16_t index) {
     scrollAnimation.start();
 }
 
+EOGSMenu* EOGSMenu::stepSelectedValue(int8_t delta) {
+    if (!valueStepCb || currentMenuItem == nullptr) return this;
+    const int16_t idx = getSelectedSubItemIndex();
+    if (idx >= 0) valueStepCb(idx, delta);
+    return this;
+}
+
+EOGSMenu* EOGSMenu::setSelectedValueFocused(bool on) {
+    if (currentMenuItem == nullptr) return this;
+    EOGSMenuItem* it = currentMenuItem->getSelectedSubItem();
+    if (it != nullptr) static_cast<EOGSMenuSubItem*>(it)->setValueFocused(on);
+    return this;
+}
+
+bool EOGSMenu::isSelectedValueFocused() {
+    if (currentMenuItem == nullptr) return false;
+    EOGSMenuItem* it = currentMenuItem->getSelectedSubItem();
+    return it != nullptr && static_cast<EOGSMenuSubItem*>(it)->getValueFocused();
+}
+
 int16_t EOGSMenu::levelOffset(uint8_t i) {
     if (i >= slideCount) return 0;
     const float p = subItemMenuNavigationAnimation.isRunning()
@@ -190,23 +210,6 @@ void EOGSMenu::render(EOGS* eogs, int16_t parentRX, int16_t parentRY, int16_t pa
         int16_t selected = currentMenuItem->getSelectedSubItemIndex();
         bool selectedAvailable = (selected >= 0 && selected < static_cast<int16_t>(currentChildrenItems->size()));
 
-        // 渲染选择框：画在子项之前（否则会盖住文字）；转场中不画
-        if(selectedAvailable && !subItemMenuNavigationAnimation.isRunning()){
-            if(selectionRadius > 0){
-                if(selectionFill){
-                    eogs->drawRBox(selectionX, selectionY, selectionW, selectionH, selectionRadius);
-                }else{
-                    eogs->drawRFrame(selectionX, selectionY, selectionW, selectionH, selectionRadius);
-                }
-            }else{
-                if(selectionFill){
-                    eogs->drawBox(selectionX, selectionY, selectionW, selectionH);
-                }else{
-                    eogs->drawFrame(selectionX, selectionY, selectionW, selectionH);
-                }
-            }
-        }
-
         /* 渲染滑动栈：从旧到新，每层用各自“起始偏移 → 终点”插值，打断时从当前偏移续接 */
         const int16_t wPix = static_cast<int16_t>(w);
         for (uint8_t li = 0; li < slideCount; ++li) {
@@ -247,6 +250,26 @@ void EOGSMenu::render(EOGS* eogs, int16_t parentRX, int16_t parentRY, int16_t pa
                 selectionH = selectedItem->getAbsH() + selectionVerticalExpansion+selectionVerticalExpansion;
             }
         }
+        /* 选择框画在子项之上、用 XOR：跨越行时文字会被反色，
+           不会被白色块盖住（选中行文字本身也是 XOR，叠两次正好是黑字白底） */
+        if (selectedAvailable && !subItemMenuNavigationAnimation.isRunning()) {
+            eogs->setDrawColor(DrawColor::XOR);
+            if (selectionRadius > 0) {
+                if (selectionFill) eogs->drawRBox(selectionX, selectionY, selectionW, selectionH, selectionRadius);
+                else               eogs->drawRFrame(selectionX, selectionY, selectionW, selectionH, selectionRadius);
+            } else {
+                if (selectionFill) eogs->drawBox(selectionX, selectionY, selectionW, selectionH);
+                else               eogs->drawFrame(selectionX, selectionY, selectionW, selectionH);
+            }
+            eogs->setDrawColor(DrawColor::WHITE);
+
+            /* 聚焦的数值要在选择框之后画，否则会被 XOR 反色掉 */
+            EOGSMenuItem* selItem = (*currentChildrenItems)[selected];
+            if (selItem != nullptr && static_cast<EOGSMenuSubItem*>(selItem)->getValueFocused()) {
+                static_cast<EOGSMenuSubItem*>(selItem)->renderValue(eogs);   /* 只有聚焦时才补画，否则会 XOR 两次 */
+            }
+        }
+
         // 更新滚动动画
         scrollAnimation.update(eogs);
         if (scrollAnimation.isRunning()) {
