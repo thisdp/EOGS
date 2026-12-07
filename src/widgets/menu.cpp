@@ -77,12 +77,14 @@ void EOGSMenu::applySelection(int16_t index) {
     EOGSMenuItem* selectedItem = (*items)[index];
     if (selectedItem == nullptr) return;
 
-    selectedItem->requestDimensionUpdate(true);
-    selectedItem->requestRenderPosUpdate(true);
-    selectedItem->requestTextUpdate(true);
-    selectedItem->requestTextAlignUpdate(true);
-    selectedItem->requestImageAlignUpdate(true);
-    selectedItem->requestSelectAreaUpdate(true);
+    /* 这些更新必须走“下一帧”的流程：先 updateDimension 再算选择区，
+       否则会拿上一帧的宽度算，滚动后选中条会宽出滚动条那一截 */
+    selectedItem->requestDimensionUpdate();
+    selectedItem->requestRenderPosUpdate();
+    selectedItem->requestTextUpdate();
+    selectedItem->requestTextAlignUpdate();
+    selectedItem->requestImageAlignUpdate();
+    selectedItem->requestSelectAreaUpdate();
 
     selectionStartX = selectionX;
     selectionStartY = selectionY;
